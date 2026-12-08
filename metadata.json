@@ -1,0 +1,6 @@
+{
+  "name": "مقاطعي — تحميل مقاطع تيك توك وإكس",
+  "description": "تطبيق ويب حديث لتحميل مقاطع الفيديو من تيك توك وإكس بواجهة عربية داكنة وتجربة سريعة متجاوبة.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
