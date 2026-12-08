@@ -1,7 +1,5 @@
 export type SupportedPlatform = 'tiktok' | 'x';
 
-export type DownloaderMode = 'live' | 'preview';
-
 export type RequestedQuality = 'hd' | 'sd' | 'audio';
 
 export type ValidationErrorCode =
@@ -11,7 +9,6 @@ export type ValidationErrorCode =
   | 'INVALID_CLIP_URL'
   | 'CLIP_UNAVAILABLE'
   | 'UNSUPPORTED_FORMAT'
-  | 'PREVIEW_DOWNLOAD_DISABLED'
   | 'BACKEND_NOT_CONFIGURED'
   | 'NETWORK_ERROR';
 
@@ -49,7 +46,6 @@ export interface ClipMetadata {
   aspectRatio: 'portrait' | 'landscape';
   qualities: VideoQualityOption[];
   fetchedAt: number;
-  isPreviewMode: boolean;
 }
 
 export interface HistoryItem {

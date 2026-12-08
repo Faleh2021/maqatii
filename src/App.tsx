@@ -8,14 +8,12 @@ import { Footer } from './components/Footer';
 import { Header } from './components/Header';
 import { HistorySection } from './components/HistorySection';
 import { InstructionsSection } from './components/InstructionsSection';
-import { PreviewDemoSection } from './components/PreviewDemoSection';
 import { PWAInstallModal } from './components/PWAInstallModal';
 import { UrlFetcherCard } from './components/UrlFetcherCard';
 import { usePWAInstall } from './hooks/usePWAInstall';
 import { downloaderService } from './services/downloaderService';
 import type {
   ClipMetadata,
-  DownloaderMode,
   DownloaderServiceError,
   HistoryItem,
   RequestedQuality,
@@ -73,11 +71,7 @@ export default function App() {
   }, []);
 
   const fetchClipForUrl = useCallback(
-    async (
-      targetUrl: string,
-      targetMode: DownloaderMode,
-      qualityOverride?: RequestedQuality
-    ) => {
+    async (targetUrl: string, qualityOverride?: RequestedQuality) => {
       const validation = parseAndValidateClipUrl(targetUrl);
       if (!validation.isValid) {
         setErrorMessage(validation.errorMessage ?? 'الرابط المدخل غير صالح.');
@@ -93,26 +87,23 @@ export default function App() {
       try {
         const metadata = await downloaderService.fetchClipMetadata(
           targetUrl,
-          targetMode,
           qualityOverride ?? requestedQuality
         );
         setClip(metadata);
         setSelectedQualityId(metadata.qualities[0]?.id ?? '');
 
-        if (!metadata.isPreviewMode) {
-          const updatedHistory = upsertHistoryItem({
-            id: metadata.id,
-            platform: metadata.platform,
-            sourceUrl: metadata.sourceUrl,
-            title: metadata.title,
-            authorHandle: metadata.authorHandle,
-            durationFormatted: metadata.durationFormatted,
-            thumbnailUrl: metadata.thumbnailUrl,
-            lastAction: 'fetched',
-            savedAt: Date.now(),
-          });
-          setHistory(updatedHistory);
-        }
+        const updatedHistory = upsertHistoryItem({
+          id: metadata.id,
+          platform: metadata.platform,
+          sourceUrl: metadata.sourceUrl,
+          title: metadata.title,
+          authorHandle: metadata.authorHandle,
+          durationFormatted: metadata.durationFormatted,
+          thumbnailUrl: metadata.thumbnailUrl,
+          lastAction: 'fetched',
+          savedAt: Date.now(),
+        });
+        setHistory(updatedHistory);
       } catch (err) {
         const serviceErr = err as DownloaderServiceError;
         setErrorMessage(
@@ -163,20 +154,12 @@ export default function App() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    void fetchClipForUrl(urlInput, 'live');
-  };
-
-  const handlePreviewSample = (sampleUrl: string) => {
-    setUrlInput(sampleUrl);
-    void fetchClipForUrl(sampleUrl, 'preview');
-    if (typeof window !== 'undefined') {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
+    void fetchClipForUrl(urlInput);
   };
 
   const handleReuseHistoryUrl = (historyUrl: string) => {
     setUrlInput(historyUrl);
-    void fetchClipForUrl(historyUrl, 'live');
+    void fetchClipForUrl(historyUrl);
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -298,10 +281,6 @@ export default function App() {
             }}
             onDownload={handleDownload}
             onSaveToPhotos={handleSaveToPhotos}
-            onClosePreview={() => {
-              setClip(null);
-              resetDownloadState();
-            }}
           />
         )}
 
@@ -314,11 +293,6 @@ export default function App() {
           />
           <InstructionsSection />
         </div>
-
-        <PreviewDemoSection
-          isFetching={isFetching}
-          onPreviewSample={handlePreviewSample}
-        />
       </main>
 
       <Footer />

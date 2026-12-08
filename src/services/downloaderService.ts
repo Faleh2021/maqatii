@@ -1,6 +1,5 @@
 import type {
   ClipMetadata,
-  DownloaderMode,
   DownloaderServiceError,
   DownloadResult,
   RequestedQuality,
@@ -15,7 +14,6 @@ import {
 
 export interface DownloaderServiceConfig {
   endpointUrl?: string;
-  previewDelayMs?: number;
   fetchImpl?: typeof fetch;
 }
 
@@ -23,18 +21,6 @@ export interface DownloadProgressCallbacks {
   onStageChange?: (stage: 'preparing' | 'downloading') => void;
   onProgress?: (percent: number | null) => void;
 }
-
-const PREVIEW_THUMBNAILS = {
-  tiktok: './src/assets/images/preview_tiktok_coffee_1796728290260.jpg',
-  xDesert: './src/assets/images/preview_x_desert_1796728286657.jpg',
-  xTech: './src/assets/images/preview_x_tech_1796728288065.jpg',
-} as const;
-
-export const SAMPLE_CLIP_URLS = {
-  tiktok: 'https://www.tiktok.com/@barista_craft/video/7394812049182736129',
-  x: 'https://x.com/saudi_lens/status/1854920184726192831',
-  error: 'https://x.com/user/status/4040000000',
-} as const;
 
 function createServiceError(
   code: DownloaderServiceError['code'],
@@ -44,120 +30,6 @@ function createServiceError(
   err.name = 'DownloaderServiceError';
   err.code = code;
   return err;
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function buildPreviewClip(
-  normalizedUrl: string,
-  platform: 'tiktok' | 'x',
-  clipId: string,
-  authorHandle: string
-): ClipMetadata {
-  if (platform === 'tiktok') {
-    const durationSeconds = 42;
-    return {
-      id: `tt-${clipId}`,
-      platform: 'tiktok',
-      sourceUrl: normalizedUrl,
-      title: 'تحضير القهوة المختصة بالتقطير اليدوي — إضاءة صباحية هادئة',
-      authorName: 'حِرَف القهوة',
-      authorHandle,
-      durationSeconds,
-      durationFormatted: formatDuration(durationSeconds),
-      thumbnailUrl: PREVIEW_THUMBNAILS.tiktok,
-      aspectRatio: 'portrait',
-      fetchedAt: Date.now(),
-      isPreviewMode: true,
-      qualities: [
-        {
-          id: 'tt-hd-nowm',
-          label: 'بدون علامة مائية (HD)',
-          sublabel: 'MP4 · 1080×1920 · 60fps',
-          format: 'mp4',
-          resolution: '1080p',
-          fileSizeLabel: '14.8 MB',
-          watermarkFree: true,
-          downloadUrl: '',
-        },
-        {
-          id: 'tt-sd',
-          label: 'جودة قياسية سريعة',
-          sublabel: 'MP4 · 720×1280 · حجم أخف',
-          format: 'mp4',
-          resolution: '720p',
-          fileSizeLabel: '6.4 MB',
-          watermarkFree: true,
-          downloadUrl: '',
-        },
-        {
-          id: 'tt-audio',
-          label: 'استخراج الصوت فقط',
-          sublabel: 'MP3 · 320 kbps',
-          format: 'mp3',
-          fileSizeLabel: '1.9 MB',
-          watermarkFree: true,
-          downloadUrl: '',
-        },
-      ],
-    };
-  }
-
-  const useTechThumb = clipId.endsWith('2') || normalizedUrl.includes('tech');
-  const durationSeconds = useTechThumb ? 78 : 114;
-
-  return {
-    id: `x-${clipId}`,
-    platform: 'x',
-    sourceUrl: normalizedUrl,
-    title: useTechThumb
-      ? 'تجهيز مساحة العمل المينيمالية ولوحة المفاتيح الميكانيكية للبرمجة'
-      : 'مشهد جوي لكثبان الصحراء عند الغسق بألوان الشفق الهادئة',
-    authorName: useTechThumb ? 'تقنية وتصميم' : 'عدسة الصحراء',
-    authorHandle,
-    durationSeconds,
-    durationFormatted: formatDuration(durationSeconds),
-    thumbnailUrl: useTechThumb
-      ? PREVIEW_THUMBNAILS.xTech
-      : PREVIEW_THUMBNAILS.xDesert,
-    aspectRatio: 'landscape',
-    fetchedAt: Date.now(),
-    isPreviewMode: true,
-    qualities: [
-      {
-        id: 'x-1080',
-        label: 'جودة فائقة (Full HD)',
-        sublabel: 'MP4 · 1920×1080 · صوت نقي',
-        format: 'mp4',
-        resolution: '1080p',
-        fileSizeLabel: '22.4 MB',
-        watermarkFree: true,
-        downloadUrl: '',
-      },
-      {
-        id: 'x-720',
-        label: 'جودة عالية (HD)',
-        sublabel: 'MP4 · 1280×720 · متوازن',
-        format: 'mp4',
-        resolution: '720p',
-        fileSizeLabel: '11.2 MB',
-        watermarkFree: true,
-        downloadUrl: '',
-      },
-      {
-        id: 'x-480',
-        label: 'توفير البيانات (SD)',
-        sublabel: 'MP4 · 854×480 · مناسب للجوال',
-        format: 'mp4',
-        resolution: '480p',
-        fileSizeLabel: '5.1 MB',
-        watermarkFree: true,
-        downloadUrl: '',
-      },
-    ],
-  };
 }
 
 export const DEFAULT_EXTRACTOR_ENDPOINT =
@@ -261,7 +133,6 @@ function buildQualityOptionFromDirectResponse(
 export class DownloaderService {
   private readonly endpointUrl: string;
   private readonly baseOriginUrl: string;
-  private readonly previewDelayMs: number;
   private readonly fetchImpl: typeof fetch;
 
   constructor(config: DownloaderServiceConfig = {}) {
@@ -277,7 +148,6 @@ export class DownloaderService {
 
     this.endpointUrl = rawEndpoint.replace(/\/+$/, '');
     this.baseOriginUrl = this.endpointUrl.replace(/\/api\/extract$/i, '');
-    this.previewDelayMs = config.previewDelayMs ?? 450;
     this.fetchImpl =
       config.fetchImpl ??
       ((input, init) => globalThis.fetch(input, init));
@@ -332,7 +202,6 @@ export class DownloaderService {
 
   public async fetchClipMetadata(
     rawUrl: string,
-    mode: DownloaderMode = 'live',
     requestedQuality: RequestedQuality = 'hd'
   ): Promise<ClipMetadata> {
     const parsed = parseAndValidateClipUrl(rawUrl);
@@ -340,29 +209,6 @@ export class DownloaderService {
       throw createServiceError(
         parsed.errorCode ?? 'INVALID_URL',
         parsed.errorMessage
-      );
-    }
-
-    if (mode === 'preview') {
-      if (this.previewDelayMs > 0) {
-        await sleep(this.previewDelayMs);
-      }
-
-      const lower = parsed.normalizedUrl.toLowerCase();
-      if (
-        lower.includes('404') ||
-        lower.includes('error') ||
-        lower.includes('private') ||
-        lower.includes('unavailable')
-      ) {
-        throw createServiceError('CLIP_UNAVAILABLE');
-      }
-
-      return buildPreviewClip(
-        parsed.normalizedUrl,
-        parsed.platform,
-        parsed.clipId,
-        parsed.authorHandle ?? '@creator'
       );
     }
 
@@ -520,7 +366,6 @@ export class DownloaderService {
         (resolvedPlatform === 'tiktok' ? 'portrait' : 'landscape'),
       qualities: normalizedQualities,
       fetchedAt: payload.fetchedAt ?? Date.now(),
-      isPreviewMode: false,
     };
   }
 
@@ -529,13 +374,6 @@ export class DownloaderService {
     quality: VideoQualityOption,
     callbacks: DownloadProgressCallbacks = {}
   ): Promise<DownloadResult> {
-    if (clip.isPreviewMode) {
-      throw createServiceError(
-        'PREVIEW_DOWNLOAD_DISABLED',
-        'أنت حالياً في وضع المعاينة التجريبي ولا يتم تنزيل ملف فعلي. انتقل إلى «الوضع الفعلي» لتحميل ملف الفيديو الحقيقي.'
-      );
-    }
-
     if (!quality.downloadUrl) {
       throw createServiceError(
         'CLIP_UNAVAILABLE',

@@ -8,7 +8,6 @@ import {
 import {
   DEFAULT_EXTRACTOR_ENDPOINT,
   DownloaderService,
-  SAMPLE_CLIP_URLS,
 } from './downloaderService.ts';
 import {
   clearHistory,
@@ -21,6 +20,11 @@ import {
   detectIsIOSDevice,
   shareVideoToPhotos,
 } from '../utils/iosShare.ts';
+
+const TEST_CLIP_URLS = {
+  tiktok: 'https://www.tiktok.com/@barista_craft/video/7394812049182736129',
+  x: 'https://x.com/saudi_lens/status/1854920184726192831',
+} as const;
 
 function createMemoryStorage(): Storage {
   const map = new Map<string, string>();
@@ -79,25 +83,7 @@ test('formatDuration formats seconds into MM:SS', () => {
   assert.equal(formatDuration(114), '01:54');
 });
 
-test('Preview mode blocks fake file download while allowing preview metadata inspection', async () => {
-  const service = new DownloaderService({ previewDelayMs: 0 });
-
-  const ttClip = await service.fetchClipMetadata(SAMPLE_CLIP_URLS.tiktok, 'preview');
-  assert.equal(ttClip.isPreviewMode, true);
-  assert.equal(ttClip.qualities.length, 3);
-
-  await assert.rejects(
-    () => service.downloadClip(ttClip, ttClip.qualities[0]),
-    (err: { code?: string }) => err.code === 'PREVIEW_DOWNLOAD_DISABLED'
-  );
-
-  await assert.rejects(
-    () => service.fetchClipMetadata(SAMPLE_CLIP_URLS.error, 'preview'),
-    (err: { code?: string }) => err.code === 'CLIP_UNAVAILABLE'
-  );
-});
-
-test('Live mode fetches backend metadata and streams real MP4 bytes without fake fallback', async () => {
+test('DownloaderService fetches backend metadata and streams real MP4 bytes cleanly', async () => {
   const fakeMp4Bytes = new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112]);
   const mockFetch: typeof fetch = async (input) => {
     const url = String(input);
@@ -106,8 +92,8 @@ test('Live mode fetches backend metadata and streams real MP4 bytes without fake
         JSON.stringify({
           id: 'x-123',
           platform: 'x',
-          sourceUrl: SAMPLE_CLIP_URLS.x,
-          title: 'مقطع تجريبي حقيقي',
+          sourceUrl: TEST_CLIP_URLS.x,
+          title: 'مقطع حقيقي',
           authorName: 'كاتب',
           authorHandle: '@author',
           durationSeconds: 30,
@@ -115,7 +101,6 @@ test('Live mode fetches backend metadata and streams real MP4 bytes without fake
           thumbnailUrl: '',
           aspectRatio: 'landscape',
           fetchedAt: Date.now(),
-          isPreviewMode: false,
           qualities: [
             {
               id: 'x-q-1',
@@ -146,8 +131,7 @@ test('Live mode fetches backend metadata and streams real MP4 bytes without fake
     fetchImpl: mockFetch,
   });
 
-  const clip = await service.fetchClipMetadata(SAMPLE_CLIP_URLS.x, 'live');
-  assert.equal(clip.isPreviewMode, false);
+  const clip = await service.fetchClipMetadata(TEST_CLIP_URLS.x);
   assert.equal(clip.id, 'x-123');
 
   const stages: string[] = [];
@@ -175,7 +159,7 @@ test('Default fallback endpoint points to Cloud Run /api/extract and resolves re
         JSON.stringify({
           id: 'x-fallback',
           platform: 'x',
-          sourceUrl: SAMPLE_CLIP_URLS.x,
+          sourceUrl: TEST_CLIP_URLS.x,
           title: 'مقطع عبر المسار الافتراضي',
           authorName: 'كاتب',
           authorHandle: '@author',
@@ -217,7 +201,7 @@ test('Default fallback endpoint points to Cloud Run /api/extract and resolves re
     'https://maqatii-service-1127.ai.studio'
   );
 
-  const clip = await defaultService.fetchClipMetadata(SAMPLE_CLIP_URLS.x, 'live');
+  const clip = await defaultService.fetchClipMetadata(TEST_CLIP_URLS.x);
   assert.equal(
     clip.thumbnailUrl,
     'https://maqatii-service-1127.ai.studio/api/thumb?id=1'
@@ -247,12 +231,12 @@ test('Explicit empty endpointUrl throws BACKEND_NOT_CONFIGURED when forced empty
   assert.equal(unconfiguredService.isBackendConfigured(), false);
 
   await assert.rejects(
-    () => unconfiguredService.fetchClipMetadata(SAMPLE_CLIP_URLS.x, 'live'),
+    () => unconfiguredService.fetchClipMetadata(TEST_CLIP_URLS.x),
     (err: { code?: string }) => err.code === 'BACKEND_NOT_CONFIGURED'
   );
 });
 
-test('Live mode surfaces backend error cleanly when extraction or media format fails', async () => {
+test('Surfaces backend error cleanly when extraction or media format fails', async () => {
   const failingFetch: typeof fetch = async (input) => {
     const url = String(input);
     if (url.endsWith('/api/extract')) {
@@ -276,7 +260,7 @@ test('Live mode surfaces backend error cleanly when extraction or media format f
   });
 
   await assert.rejects(
-    () => service.fetchClipMetadata(SAMPLE_CLIP_URLS.x, 'live'),
+    () => service.fetchClipMetadata(TEST_CLIP_URLS.x),
     (err: { code?: string; message?: string }) =>
       err.code === 'CLIP_UNAVAILABLE' &&
       err.message === 'المقطع خاص ولا يمكن الوصول إليه.'
@@ -288,7 +272,7 @@ test('Live mode surfaces backend error cleanly when extraction or media format f
         {
           id: 'x-1',
           platform: 'x',
-          sourceUrl: SAMPLE_CLIP_URLS.x,
+          sourceUrl: TEST_CLIP_URLS.x,
           title: 't',
           authorName: 'a',
           authorHandle: '@a',
@@ -297,7 +281,6 @@ test('Live mode surfaces backend error cleanly when extraction or media format f
           thumbnailUrl: '',
           aspectRatio: 'landscape',
           fetchedAt: 0,
-          isPreviewMode: false,
           qualities: [
             {
               id: 'q1',
@@ -324,7 +307,7 @@ test('Live mode surfaces backend error cleanly when extraction or media format f
   );
 });
 
-test('Live mode sends { url, quality } POST JSON and parses { ok, title, thumbnail, downloadUrl, error } contract', async () => {
+test('Sends { url, quality } POST JSON and parses { ok, title, thumbnail, downloadUrl, error } contract', async () => {
   let sentBody: { url?: string; quality?: string } = {};
   const mockFetch: typeof fetch = async (_input, init) => {
     sentBody = JSON.parse(String(init?.body ?? '{}')) as {
@@ -343,9 +326,9 @@ test('Live mode sends { url, quality } POST JSON and parses { ok, title, thumbna
   };
 
   const service = new DownloaderService({ fetchImpl: mockFetch });
-  const clip = await service.fetchClipMetadata(SAMPLE_CLIP_URLS.tiktok, 'live', 'sd');
+  const clip = await service.fetchClipMetadata(TEST_CLIP_URLS.tiktok, 'sd');
 
-  assert.equal(sentBody.url, SAMPLE_CLIP_URLS.tiktok);
+  assert.equal(sentBody.url, TEST_CLIP_URLS.tiktok);
   assert.equal(sentBody.quality, 'sd');
   assert.equal(clip.title, 'مقطع عبر البنية المباشرة');
   assert.equal(
@@ -357,7 +340,7 @@ test('Live mode sends { url, quality } POST JSON and parses { ok, title, thumbna
   assert.equal(clip.qualities[0].downloadUrl, 'https://cdn.example.com/video-hd.mp4');
 });
 
-test('Live mode surfaces exact server error when ok is false and diagnoses HTML/network failures', async () => {
+test('Surfaces exact server error when ok is false and diagnoses HTML/network failures', async () => {
   const okFalseFetch: typeof fetch = async () =>
     new Response(
       JSON.stringify({
@@ -369,7 +352,7 @@ test('Live mode surfaces exact server error when ok is false and diagnoses HTML/
 
   const s1 = new DownloaderService({ fetchImpl: okFalseFetch });
   await assert.rejects(
-    () => s1.fetchClipMetadata(SAMPLE_CLIP_URLS.x, 'live'),
+    () => s1.fetchClipMetadata(TEST_CLIP_URLS.x),
     (err: { message?: string }) =>
       err.message === 'فشل استخراج الفيديو: المقطع محذوف أو خاص'
   );
@@ -382,7 +365,7 @@ test('Live mode surfaces exact server error when ok is false and diagnoses HTML/
 
   const s2 = new DownloaderService({ fetchImpl: htmlRedirectFetch });
   await assert.rejects(
-    () => s2.fetchClipMetadata(SAMPLE_CLIP_URLS.x, 'live'),
+    () => s2.fetchClipMetadata(TEST_CLIP_URLS.x),
     (err: { message?: string }) =>
       Boolean(err.message?.includes('HTML') && err.message?.includes('HTTP 200'))
   );
@@ -393,7 +376,7 @@ test('Live mode surfaces exact server error when ok is false and diagnoses HTML/
 
   const s3 = new DownloaderService({ fetchImpl: networkRejectFetch });
   await assert.rejects(
-    () => s3.fetchClipMetadata(SAMPLE_CLIP_URLS.x, 'live'),
+    () => s3.fetchClipMetadata(TEST_CLIP_URLS.x),
     (err: { message?: string }) =>
       Boolean(err.message?.includes('Failed to fetch'))
   );
@@ -420,7 +403,7 @@ test('downloadClip routes external downloadUrl through /api/download proxy with 
     {
       id: 'tt-proxy-1',
       platform: 'tiktok',
-      sourceUrl: SAMPLE_CLIP_URLS.tiktok,
+      sourceUrl: TEST_CLIP_URLS.tiktok,
       title: 'clip',
       authorName: 'creator',
       authorHandle: '@creator',
@@ -429,7 +412,6 @@ test('downloadClip routes external downloadUrl through /api/download proxy with 
       thumbnailUrl: '',
       aspectRatio: 'portrait',
       fetchedAt: Date.now(),
-      isPreviewMode: false,
       qualities: [
         {
           id: 'hd',

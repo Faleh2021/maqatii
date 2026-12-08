@@ -6,7 +6,6 @@ import {
   ExternalLink,
   Film,
   ImageDown,
-  Info,
   Loader2,
   ShieldCheck,
 } from 'lucide-react';
@@ -29,7 +28,6 @@ interface ClipResultCardProps {
   onSelectQuality: (qualityId: string) => void;
   onDownload: (quality: VideoQualityOption) => void;
   onSaveToPhotos: () => void;
-  onClosePreview: () => void;
 }
 
 export const ClipResultCard: React.FC<ClipResultCardProps> = ({
@@ -45,7 +43,6 @@ export const ClipResultCard: React.FC<ClipResultCardProps> = ({
   onSelectQuality,
   onDownload,
   onSaveToPhotos,
-  onClosePreview,
 }) => {
   const [imageError, setImageError] = useState(false);
 
@@ -54,12 +51,10 @@ export const ClipResultCard: React.FC<ClipResultCardProps> = ({
   const isBusy =
     downloadStage === 'preparing' || downloadStage === 'downloading';
   const showSaveToPhotos =
-    !clip.isPreviewMode &&
     isIOS &&
     Boolean(preparedFile) &&
     preparedFile?.type.startsWith('video/');
   const safeDirectDownloadUrl =
-    !clip.isPreviewMode &&
     selectedQuality?.downloadUrl &&
     /^https?:\/\//i.test(selectedQuality.downloadUrl.trim())
       ? downloaderService.buildProxyDownloadUrl(
@@ -172,30 +167,8 @@ export const ClipResultCard: React.FC<ClipResultCardProps> = ({
             </div>
           </div>
 
-          {/* Action area: Preview-only banner OR real download controls */}
-          {clip.isPreviewMode ? (
-            <div className="space-y-3 rounded-xl border border-[#24342E] bg-[#131C19] p-3.5">
-              <div className="flex items-start gap-2.5 text-xs text-[#CBD5D0] leading-relaxed">
-                <Info
-                  className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400"
-                  aria-hidden="true"
-                />
-                <span>
-                  <strong>عرض تجريبي للواجهة فقط (لا ينزّل ملفاً)</strong> —
-                  هذه البطاقة توضّح شكل النتيجة عند ربط التطبيق بنقطة النهاية
-                  الخلفية.
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={onClosePreview}
-                className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl border border-[#2A3B34] bg-[#17221E] px-4 py-2 text-xs sm:text-sm font-medium text-[#CBD5D0] hover:border-emerald-500/40 hover:text-[#F1F5F3] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
-              >
-                إغلاق العرض التجريبي
-              </button>
-            </div>
-          ) : (
-            <div className="space-y-2.5">
+          {/* Download Controls */}
+          <div className="space-y-2.5">
               <button
                 type="button"
                 disabled={isBusy}
@@ -323,7 +296,6 @@ export const ClipResultCard: React.FC<ClipResultCardProps> = ({
                 </div>
               )}
             </div>
-          )}
         </div>
       </div>
     </section>
